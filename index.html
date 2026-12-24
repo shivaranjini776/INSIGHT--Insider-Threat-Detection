@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>INSIGHT live insider threat monitor</title>
+<meta name="claude:search" content="A demo dashboard that streams simulated employee activity, scores unusual events and raises alerts for an analyst to review. Cybersecurity insider threat detection prototype.">
+<style>
+:root{--bg:#eef2fb;--card:#fff;--ink:#0b1840;--mute:#5a6585;--line:#d5ddf0;--blue:#1d4fd8;--red:#c92a3f;--amb:#a96200;--ok:#08766e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a1230;--card:#121c42;--ink:#eaf0ff;--mute:#9daacf;--line:#283461;--blue:#7ea2ff;--red:#ff7183;--amb:#ffba52;--ok:#4fd6c6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a1230;--card:#121c42;--ink:#eaf0ff;--mute:#9daacf;--line:#283461;--blue:#7ea2ff;--red:#ff7183;--amb:#ffba52;--ok:#4fd6c6;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:16px}
+h1{margin:0;font-size:28px}h2{font-size:16px;margin:0 0 8px}
+p{margin:4px 0;color:var(--mute)}
+button{font:inherit;font-weight:600;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:8px 12px;cursor:pointer}
+button.hot{background:var(--red);border-color:var(--red);color:var(--bg)}
+.bar,.acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pipe,.grid{display:grid;gap:10px;margin:12px 0}
+.pipe{grid-template-columns:repeat(4,1fr)}
+.pipe div{border-top:4px solid var(--blue);background:var(--card);padding:8px;color:var(--mute);font-size:12px}
+.pipe b{display:block;font-size:22px;color:var(--ink)}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.u{display:grid;grid-template-columns:110px 1fr 32px;gap:8px;align-items:center;margin:8px 0}
+.track{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.track i{display:block;height:100%;transition:width .4s}
+.alert{border-left:5px solid var(--red);padding:6px 10px;margin:10px 0;background:var(--bg)}
+.log{height:260px;overflow:auto;font-size:13px}
+.log div{padding:5px 0;border-bottom:1px solid var(--line)}
+@media(max-width:520px){.pipe{grid-template-columns:repeat(2,1fr)}}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+label{font-size:12px;color:var(--mute);display:grid;gap:3px;align-content:end}
+input,select{font:inherit;font-size:16px;width:100%;min-width:0;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+#form{margin-bottom:10px}
+</style></head><body><main>
+<h1>INSIGHT</h1>
+<p>Cloud-based insider threat detection and prediction. This demo runs on simulated data in your browser.</p>
+<div class="bar">
+<button class="hot" id="atk">Simulate insider attack</button>
+<button id="pause">Pause</button>
+<button id="reset">Reset</button>
+</div>
+<div class="pipe">
+<div>1. Collect<b id="c">0</b>events captured</div>
+<div>2. Analyse<b id="a">0</b>differ from baseline</div>
+<div>3. Score<b id="s">0</b>highest risk out of 100</div>
+<div>4. Alert<b id="n">0</b>waiting for review</div>
+</div>
+<div class="grid">
+<section><h2>Risk by employee</h2><div id="users"></div></section>
+<section><h2>Alerts for human review</h2><label>Alert message<input id="msg" maxlength="120" value="Possible insider threat. Please review this activity."></label><div id="alerts"></div></section>
+</div>
+<section id="form"><h2>Enter activity</h2>
+<form id="entry">
+<label>Employee name<input name="who" required maxlength="30" placeholder="Type a name"></label>
+<label>Time of activity<input name="time" type="time" required value="10:00"></label>
+<label>Downloaded (MB)<input name="mb" type="number" min="0" step="any" value="0" required></label>
+<label>Failed login attempts<input name="fail" type="number" min="0" value="0" required></label>
+<label>File accessed<select name="file"><option>Team file</option><option>Restricted file</option></select></label>
+<label>Copied to USB<select name="usb"><option>No</option><option>Yes</option></select></label>
+<button>Add and score</button>
+</form><p id="result" role="status">Adding an entry pauses the simulation. Tap Resume to restart it.</p></section>
+<section><h2>Live activity</h2><div class="log" id="log"></div></section>
+</main>
+<script>
+const names=['Asha (Finance)','Ravi (IT)','Meena (HR)','Kiran (Sales)','Divya (R&D)'];
+const $=id=>document.getElementById(id);
+let U,alerts,total,odd,attack,paused=false;
+const rnd=n=>Math.floor(Math.random()*n);
+function reset(){U=names.map(n=>({n,r:5,ev:[],state:''}));alerts=[];total=odd=0;attack=null;$('log').innerHTML='';draw()}
+function emit(u,text,pts,why){
+ total++;
+ if(pts){odd++;u.r=Math.min(100,u.r+pts);u.ev.push(why+' (+'+pts+')')}
+ else u.r=Math.max(5,u.r-1);
+ const d=document.createElement('div');
+ d.textContent=new Date().toLocaleTimeString()+'  '+u.n+': '+text;
+ if(pts)d.style.color='var(--red)';
+ $('log').prepend(d);
+ if($('log').children.length>60)$('log').lastChild.remove();
+ if(u.r>=70&&!u.state){u.state='open';alerts.unshift(u)}
+}
+function tick(){
+ if(paused)return;
+ if(attack&&attack.q.length){const e=attack.q.shift();emit(attack.u,...e)}
+ else{
+  const u=U[rnd(5)];
+  if(Math.random()<.07)emit(u,'Signed in outside usual hours',8,'Off-hours login');
+  else emit(u,['Signed in from office','Opened a team file','Downloaded '+(2+rnd(20))+' MB','Sent an internal email'][rnd(4)],0);
+ }
+ draw();
+}
+const col=r=>r>=70?'var(--red)':r>=40?'var(--amb)':'var(--ok)';
+function draw(){
+ $('c').textContent=total;$('a').textContent=odd;
+ $('s').textContent=Math.max(...U.map(u=>u.r));
+ $('n').textContent=alerts.filter(u=>u.state==='open').length;
+ $('users').innerHTML=U.map(u=>`<div class="u"><span>${u.n}</span><span class="track"><i style="width:${u.r}%;background:${col(u.r)}"></i></span><b>${u.r}</b></div>`).join('');
+ const html=alerts.map(u=>{const i=U.indexOf(u);return `<div class="alert"><b>${u.n}: risk ${u.r}</b><p><b>${$('msg').value.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</b></p><p>${u.ev.slice(-5).join('<br>')}</p>${u.state==='open'?`<div class="acts"><button data-i="${i}" data-s="Sent for investigation">Investigate</button><button data-i="${i}" data-s="Marked as false alarm">False alarm</button></div>`:`<b>${u.state}</b>`}</div>`}).join('')||'<p>No alerts yet. Press “Simulate insider attack” to see one.</p>';
+ if($('alerts').dataset.h!==html){$('alerts').innerHTML=html;$('alerts').dataset.h=html}
+}
+$('atk').onclick=()=>{
+ const free=U.filter(u=>!u.state);
+ if(!free.length||(attack&&attack.q.length))return;
+ attack={u:free[rnd(free.length)],q:[
+  ['Signed in at 2:14 AM',20,'Login at 2:14 AM'],
+  ['Opened restricted payroll folder',20,'Restricted folder access'],
+  ['Downloaded 4.8 GB of files',30,'Download far above 25 MB baseline'],
+  ['Copied files to a USB drive',20,'USB copy of sensitive files']]};
+ paused=false;$('pause').textContent='Pause';
+};
+$('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Resume':'Pause'};
+$('reset').onclick=()=>{reset();$('alerts').dataset.h='';draw()};
+$('alerts').onclick=e=>{const b=e.target.closest('button');if(!b)return;const u=U[b.dataset.i];u.state=b.dataset.s;if(b.dataset.s.includes('false'))u.r=5;draw()};
+$('entry').onsubmit=e=>{
+ e.preventDefault();
+ const f=e.target.elements,name=f.who.value.replace(/[<>&"']/g,'').trim();
+ if(!name)return;
+ paused=true;$('pause').textContent='Resume';
+ let u=U.find(x=>x.n.toLowerCase()===name.toLowerCase()||x.n.split(' (')[0].toLowerCase()===name.toLowerCase());
+ if(!u){u={n:name,r:5,ev:[],state:''};U.push(u)}
+ const h=+f.time.value.split(':')[0],mb=+f.mb.value,fail=+f.fail.value,why=[];let pts=0;
+ const add=(p,w)=>{pts+=p;why.push(w+' +'+p)};
+ if(h<7||h>=20)add(20,'Off-hours activity at '+f.time.value);
+ if(mb>500)add(30,'Very large download, '+mb+' MB');else if(mb>25)add(15,'Download above baseline, '+mb+' MB');
+ if(fail>=3)add(15,fail+' failed logins');
+ if(f.file.value==='Restricted file')add(20,'Restricted file access');
+ if(f.usb.value==='Yes')add(20,'Copied to USB');
+ if(pts&&u.state&&u.state!=='open'){alerts=alerts.filter(x=>x!==u);u.state=''}
+ emit(u,why.join(', ')||'Normal activity',pts,why.join(', '));
+ draw();
+ $('result').textContent=u.n+': '+(pts?'+'+pts+' points':'normal activity')+', risk now '+u.r+' out of 100.';
+};
+$('msg').oninput=()=>draw();
+reset();setInterval(tick,1000);
+</script></body></html>
